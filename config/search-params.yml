@@ -1,0 +1,40 @@
+# Параметры поиска вакансий через HH API.
+# Документация: https://api.hh.ru/openapi/redoc#tag/Poisk-vakansij
+
+search:
+  # Текст для поиска. Можно перечислить варианты через OR.
+  text: "Junior DevOps OR DevOps Engineer OR Системный администратор Linux"
+
+  # Регионы (area):
+  #   1 = Москва
+  #   66 = Нижегородская область
+  # Полный список: https://api.hh.ru/areas
+  area:
+    - 1
+    - 66
+
+  # Опыт работы:
+  #   noExperience  — нет опыта
+  #   between1And3  — от 1 до 3 лет
+  experience:
+    - noExperience
+    - between1And3
+
+  # График: только удалёнка
+  schedule:
+    - remote
+
+  # Только за последние N дней (свежее)
+  period_days: 7
+
+  # Сортировать по дате публикации
+  order_by: publication_time
+
+  # Сколько вакансий за один запрос (макс. 100)
+  per_page: 50
+
+# Минимальный score для уведомления (0-100)
+notify_threshold: 65
+
+# Профиль кандидата для оценки fit (передаётся в Claude как контекст)
+candidate_profile_file: ../job-search-toolkit/CLAUDE.md
