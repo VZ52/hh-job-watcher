@@ -7,6 +7,7 @@
 """
 import os
 import sys
+import time
 import logging
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from src.hh_client import search_vacancies, get_vacancy_full
 from src.scorer import score_vacancy
 from src.store import get_conn, already_seen, mark_seen
 from src.notifier import send_vacancy_notification
+from src import metrics
 
 
 def setup_logging():
@@ -59,6 +61,7 @@ def main() -> int:
     new_total = 0
     scored = 0
     notified = 0
+    run_started = time.time()
 
     for vacancy in search_vacancies(config["search"]):
         vid = vacancy["id"]
@@ -67,20 +70,26 @@ def main() -> int:
             continue
 
         new_total += 1
+        metrics.vacancies_found.inc()
 
         try:
             full = get_vacancy_full(vid)
         except Exception as e:
             log.warning("Не получил полную вакансию %s: %s", vid, e)
+            metrics.run_errors.labels(type="hh_api").inc()
             continue
 
         try:
             score = score_vacancy(provider, profile, full)
         except Exception as e:
             log.warning("Ошибка scoring вакансии %s: %s", vid, e)
+            metrics.run_errors.labels(type="deepseek").inc()
             continue
 
         scored += 1
+        metrics.vacancies_scored.inc()
+        metrics.score_histogram.observe(score.total)
+
         log.info(
             "%s | %s | %s | score=%d (%s)",
             vid,
@@ -95,8 +104,10 @@ def main() -> int:
             ok = send_vacancy_notification(tg_token, tg_chat, full, score)
             if ok:
                 notified += 1
+                metrics.notifications_sent.inc()
                 log.info("Уведомление отправлено: %s (%d)", vid, score.total)
             else:
+                metrics.run_errors.labels(type="telegram").inc()
                 log.warning("Не удалось отправить уведомление: %s", vid)
 
         mark_seen(
@@ -109,7 +120,13 @@ def main() -> int:
             should_notify,
         )
 
-    log.info("Итог: новых=%d, оценено=%d, уведомлено=%d", new_total, scored, notified)
+    duration = time.time() - run_started
+    metrics.run_duration.observe(duration)
+    metrics.last_run_timestamp.set_to_current_time()
+    metrics.push_main_metrics()
+
+    log.info("Итог: новых=%d, оценено=%d, уведомлено=%d, длительность=%.1fс",
+             new_total, scored, notified, duration)
     return 0
 
 

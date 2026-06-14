@@ -1,0 +1,55 @@
+# Observability-стек для hh-job-watcher:
+# - prometheus: собирает метрики (pull from pushgateway + listener)
+# - pushgateway: принимает push от cron-задач (main.py живёт 1-2 мин, pull не подойдёт)
+# - grafana: дашборд
+#
+# Запуск:  docker compose up -d
+# Адреса (только на localhost VPS, наружу через ssh tunnel):
+#   Prometheus  http://localhost:9090
+#   Pushgateway http://localhost:9091
+#   Grafana     http://localhost:3000  (admin / см. .env)
+
+services:
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: hh-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # чтобы из контейнера дотянуться до listener на хосте
+
+  pushgateway:
+    image: prom/pushgateway:latest
+    container_name: hh-pushgateway
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9091:9091"
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: hh-grafana
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+volumes:
+  prometheus-data:
+  grafana-data:

@@ -175,6 +175,29 @@ sudo systemctl status hh-listener
 - ❌ **Не использует** Selenium/эмуляцию браузера — это нарушает ToS HH
 - ❌ **Не натягивает** опыт в сопроводительных — генерация по жёсткому промпту: production / pet / изучаю, без приукрашивания
 
+## Observability (Prometheus + Grafana)
+
+В `monitoring/` лежит Docker Compose со стеком `prometheus + pushgateway + grafana`. Pre-provisioned dashboard «hh-job-watcher» с 9 панелями: счётчики вакансий за 24ч, поток найдено/оценено/уведомлено, распределение fit-score, ошибки по типу, аптайм, длительность прогона.
+
+```bash
+cd monitoring
+cp .env.example .env       # задать пароль Grafana
+docker compose up -d
+```
+
+Метрики:
+
+| Источник | Тип | Как |
+|---|---|---|
+| `src/main.py` (cron, живёт 1-2 мин) | push | `push_to_gateway` в Pushgateway после каждого прогона |
+| `src/listener.py` (always-on) | pull | `start_http_server(9100)` — Prometheus скрейпит /metrics |
+
+Доступ к Grafana снаружи — через SSH-tunnel (без открытия портов в интернет):
+```bash
+ssh -fNL 3000:localhost:3000 -L 9090:localhost:9090 user@vps
+open http://localhost:3000
+```
+
 ## Чему этот проект демонстрирует
 
 С точки зрения DevOps-портфолио:
@@ -187,6 +210,7 @@ sudo systemctl status hh-listener
 - **Конфигурация через ENV + YAML** без хардкода
 - **Idempotent operations**: SQLite-дедупликация, кеш OAuth-токенов с TTL
 - **Graceful degradation**: при падении одного шага — pipeline продолжается
+- **Observability**: Prometheus метрики (push для batch + pull для daemon), Grafana дашборд, инструментированный Python-код (Counter / Gauge / Histogram)
 
 ## Автор
 

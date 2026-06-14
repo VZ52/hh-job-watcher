@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from src.hh_client import get_vacancy_full
 from src.cover_generator import generate_cover
 from src.notifier import edit_message_after_action, answer_callback, _tg_client
+from src import metrics
 
 
 def setup_logging():
@@ -103,6 +104,7 @@ def handle_callback(tg_token: str, tg_chat: str, cb: dict, log) -> None:
     if data.startswith("apply:"):
         vid = data.split(":", 1)[1]
         log.info("CALLBACK apply: %s", vid)
+        metrics.apply_clicks.inc()
 
         # Сначала отвечаем Telegram чтобы убрать "часики"
         answer_callback(tg_token, cb_id, "Готовлю сопроводительное...")
@@ -111,15 +113,19 @@ def handle_callback(tg_token: str, tg_chat: str, cb: dict, log) -> None:
             vacancy = get_vacancy_full(vid)
         except Exception as e:
             log.warning("Не получил вакансию %s: %s", vid, e)
+            metrics.listener_errors.labels(type="vacancy_fetch").inc()
             _send_long_text(tg_token, tg_chat,
                 f"❌ Не удалось получить данные вакансии {vid}: {e}",
                 reply_to=msg_id)
             return
 
+        cover_start = time.time()
         try:
             cover = generate_cover(vacancy)
+            metrics.cover_generation_duration.observe(time.time() - cover_start)
         except Exception as e:
             log.warning("Ошибка генерации письма для %s: %s", vid, e)
+            metrics.listener_errors.labels(type="cover_gen").inc()
             _send_long_text(tg_token, tg_chat,
                 f"❌ Не удалось сгенерировать письмо: {e}",
                 reply_to=msg_id)
@@ -138,6 +144,7 @@ def handle_callback(tg_token: str, tg_chat: str, cb: dict, log) -> None:
     elif data.startswith("skip:"):
         vid = data.split(":", 1)[1]
         log.info("CALLBACK skip: %s", vid)
+        metrics.skip_clicks.inc()
         answer_callback(tg_token, cb_id, "Пропущено")
         edit_message_after_action(tg_token, tg_chat, msg_id, "❌ Пропущено")
 
@@ -158,7 +165,9 @@ def main() -> int:
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
 
     offset = _get_offset(db_path)
-    log.info("Listener запущен. Стартовый offset=%d, чат=%s", offset, tg_chat)
+    metrics.start_listener_metrics_server()
+    log.info("Listener запущен. Стартовый offset=%d, чат=%s, метрики на :%s/metrics",
+             offset, tg_chat, os.environ.get("METRICS_LISTENER_PORT", "9100"))
 
     while True:
         try:

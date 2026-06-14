@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+scrape_configs:
+  # Pushgateway — сюда main.py пушит метрики после каждого cron-прогона
+  - job_name: pushgateway
+    honor_labels: true
+    static_configs:
+      - targets: ['pushgateway:9091']
+
+  # Listener — экспонирует /metrics напрямую (always-on процесс на хосте)
+  - job_name: hh-listener
+    static_configs:
+      - targets: ['host.docker.internal:9100']
+    metrics_path: /metrics
