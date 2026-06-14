@@ -37,4 +37,4 @@ search:
 notify_threshold: 65
 
 # Профиль кандидата для оценки fit (передаётся в Claude как контекст)
-candidate_profile_file: ../job-search-toolkit/CLAUDE.md
+candidate_profile_file: CANDIDATE.md

@@ -11,6 +11,7 @@ OAuth2 для HH API через Client Credentials Grant.
 import json
 import os
 import time
+from typing import Optional
 import httpx
 from pathlib import Path
 
@@ -23,7 +24,7 @@ def _cache_path() -> Path:
     return Path(os.environ.get("HH_TOKEN_CACHE", DEFAULT_CACHE))
 
 
-def _load_cached_token() -> dict | None:
+def _load_cached_token() -> Optional[dict]:
     p = _cache_path()
     if not p.exists():
         return None
